@@ -1,0 +1,7 @@
+.venv/
+*.dat
+oli/
+sandra/
+tine/
+__pycache__/
+*.ini

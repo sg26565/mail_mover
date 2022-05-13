@@ -1,0 +1,125 @@
+import email
+import json
+import os
+import re
+from datetime import datetime
+from os import path
+from sys import argv
+from typing import Iterable
+
+from imapclient import IMAPClient
+
+from imap_util import IMAPCredentials
+
+_PATTERN = re.compile('\[APPENDUID ([0-9]+) ([0-9]+)\] (.*)')
+
+
+def load_message(server: IMAPClient, folder: set[str], uid: int, cache_dir: str):
+    """Load a mail message from an IMAP server."""
+    cache_file = path.join(cache_dir, folder[1], f'{uid}.json')
+    os.makedirs(path.dirname(cache_file), exist_ok=True)
+
+    if path.exists(cache_file):
+        # read from cache
+        with open(cache_file, 'r') as f:
+            data = json.load(f)
+    else:
+        # read from server
+        response = server.fetch(
+            uid, data=['INTERNALDATE', 'FLAGS', 'RFC822'])[uid]
+        rfc822 = response[b'RFC822']
+        msg = email.message_from_bytes(rfc822)
+        data = {
+            'source_folder': folder[0],
+            'source_uid': uid,
+            'time': response[b'INTERNALDATE'].isoformat(),
+            'flags': [f.decode() for f in response[b'FLAGS']],
+            'rfc822': msg.as_string(),
+            'msg': {k: str(v) for k, v in msg.items()}
+        }
+        with open(cache_file, 'w') as f:
+            json.dump(data, f, indent=4)
+
+    return data
+
+
+def store_message(server: IMAPClient, folder: set[str], uid: int, message: dict, cache_dir: str):
+    """Store a mail messase to an IMAP server."""
+    if not 'target_uid' in message:
+        response = server.append(folder=folder[1], msg=message['rfc822'].encode(
+        ), flags=message['flags'], msg_time=datetime.fromisoformat(message['time'])).decode()
+        ts, target_uid, status = _PATTERN.fullmatch(response).groups()
+
+        if status != 'APPEND completed':
+            raise Exception(
+                f'Could not append message {uid} to {folder[1]}!')
+        else:
+            message['target_uid'] = int(target_uid)
+            message['target_folder'] = folder[1]
+
+            cache_file = path.join(cache_dir, folder[1], f'{uid}.json')
+            with open(cache_file, 'w') as f:
+                json.dump(message, f, indent=4)
+
+
+def move_messages(from_server: IMAPClient, to_server: IMAPClient, folders: Iterable[set[str]], cache_dir: str):
+    for folder_name in folders:
+        print(f'Selecting {folder_name[0]} -> {folder_name[1]}.')
+
+        if from_server.folder_exists(folder_name[0]):
+            from_server.select_folder(folder_name[0], readonly=True)
+            to_server.select_folder(folder_name[1])
+            uids = from_server.search()
+            total = len(uids)
+
+            if not to_server.folder_exists(folder_name[1]):
+                to_server.create_folder(folder_name[1])
+
+            for index, uid in enumerate(uids):
+                print(f'{uid}\t{index + 1}/{total}')
+
+                message = load_message(from_server, folder_name, uid, cache_dir)
+                store_message(to_server, folder_name, uid, message, cache_dir)
+
+            from_server.close_folder()
+            to_server.close_folder()
+
+
+if __name__ == '__main__':
+    context = argv[1]
+ 
+    imap_in = IMAPCredentials.load(f'{context}_google.ini').connect()
+    imap_out = IMAPCredentials.load(f'{context}_strato.ini').connect()
+
+    programm_dir = path.abspath(path.dirname(argv[0]))
+    cache_dir = path.join(programm_dir, context)
+    if not path.exists(cache_dir):
+        os.makedirs(cache_dir)
+
+    # Loop through all common foldes
+    move_messages(imap_in, imap_out, (
+        ('INBOX', 'INBOX'),
+        ('[Gmail]/Archiv', 'Archive'),
+        ('[Gmail]/Entwürfe', 'Drafts'),
+        ('[Gmail]/Gesendet', 'Sent Items'),
+        ('[Gmail]/Papierkorb', 'Trash'),
+        ('[Gmail]/Spam', 'Spam')),
+        cache_dir)
+
+    target_delimiter = '.'
+
+    for flags, source_delimiter, source_name in imap_in.list_folders():
+        if any(f in (br'\Noselect', br'\All') for f in flags) or source_name.startswith('[Gmail]'):
+            continue
+
+        parts = source_name.split(source_delimiter.decode())
+
+        for i in range(0,len(parts)+1):
+            target_name = target_delimiter.join(parts[:i])
+
+            if not imap_out.folder_exists(target_name):
+                print(target_name, 'does not exist')
+                imap_out.create_folder(target_name)
+
+        print(source_name, '->', target_delimiter.join(parts))
+        move_messages(imap_in, imap_out, ((source_name, target_name),))
