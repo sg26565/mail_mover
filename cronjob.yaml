@@ -1,0 +1,67 @@
+apiVersion: batch/v1
+kind: CronJob
+
+metadata:
+  name: mail-archive-gmx
+
+spec:
+  schedule: '0 * * * *'
+
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+
+          volumes:
+            - name: credentials
+              secret:
+                secretName: imap-credentials
+
+          containers:
+            - name: hakos
+              image: k3s.lan:5000/mail-archive
+
+              command:
+              - python
+              - archive.py
+              - /var/run/secrets/gmx
+
+              volumeMounts:
+                - name: credentials
+                  mountPath: /var/run/secrets
+                  readOnly: true
+---
+apiVersion: batch/v1
+kind: CronJob
+
+metadata:
+  name: mail-archive-strato
+
+spec:
+  schedule: '30 * * * *'
+
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+
+          volumes:
+            - name: credentials
+              secret:
+                secretName: imap-credentials
+
+          containers:
+            - name: hakos
+              image: k3s.lan:5000/mail-archive
+
+              command:
+              - python
+              - archive.py
+              - /var/run/secrets/strato
+
+              volumeMounts:
+                - name: credentials
+                  mountPath: /var/run/secrets
+                  readOnly: true

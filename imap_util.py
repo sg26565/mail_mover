@@ -5,11 +5,12 @@ from dataclasses import dataclass
 from typing import Type, TypeVar
 
 from imapclient import IMAPClient
+import logging
 
 # type var needed to declare return type of load
 T = TypeVar('T', bound='IMAPCredentials')
 SECTION = 'DEFAULT'
-
+LOGGER = logging.getLogger(__name__)
 
 @dataclass
 class IMAPCredentials:
@@ -44,6 +45,8 @@ class IMAPCredentials:
         if config.has_option(SECTION, 'ssl_ca_file'):
             result.ssl_ca_file = config.get(SECTION, 'ssl_ca_file')
 
+        LOGGER.info('retrieved credentials from file %s', filename)
+
         return result
 
     def store(self: T, filename: str):
@@ -61,6 +64,8 @@ class IMAPCredentials:
         with open(filename, 'w') as file:
             config.write(file)
 
+        LOGGER.info('stored credentials to file %s', filename)
+
     def connect(self: T) -> IMAPClient:
         """Connect to IMAP Server."""
         ssl_context = None
@@ -70,6 +75,8 @@ class IMAPCredentials:
         client = IMAPClient(host=self.host, port=self.port,
                             ssl_context=ssl_context)
         client.login(username=self.username, password=self.password)
+
+        LOGGER.info('connected to server imap://%s@%s:%d?ssl=%r', self.username.replace('@','%40'), self.host, self.port, self.ssl)
 
         return client
 

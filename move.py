@@ -21,7 +21,7 @@ def load_message(server: IMAPClient, folder: set[str], uid: int, cache_dir: str)
 
     if path.exists(cache_file):
         # read from cache
-        with open(cache_file, 'r') as f:
+        with open(cache_file, 'r', encoding='utf-8') as f:
             data = json.load(f)
     else:
         # read from server
@@ -34,10 +34,10 @@ def load_message(server: IMAPClient, folder: set[str], uid: int, cache_dir: str)
             'source_uid': uid,
             'time': response[b'INTERNALDATE'].isoformat(),
             'flags': [f.decode() for f in response[b'FLAGS']],
-            'rfc822': msg.as_string(),
+            'rfc822': msg.as_string(),  # base64.encodebytes(rfc822).decode(),
             'msg': {k: str(v) for k, v in msg.items()}
         }
-        with open(cache_file, 'w') as f:
+        with open(cache_file, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=4)
 
     return data
@@ -46,8 +46,7 @@ def load_message(server: IMAPClient, folder: set[str], uid: int, cache_dir: str)
 def store_message(server: IMAPClient, folder: set[str], uid: int, message: dict, cache_dir: str):
     """Store a mail messase to an IMAP server."""
     if not 'target_uid' in message:
-        response = server.append(folder=folder[1], msg=message['rfc822'].encode(
-        ), flags=message['flags'], msg_time=datetime.fromisoformat(message['time'])).decode()
+        response = server.append(folder=folder[1], msg=message['rfc822'].encode(), flags=message['flags'], msg_time=datetime.fromisoformat(message['time'])).decode()
         ts, target_uid, status = _PATTERN.fullmatch(response).groups()
 
         if status != 'APPEND completed':
@@ -70,14 +69,12 @@ def move_messages(from_server: IMAPClient, to_server: IMAPClient, folders: Itera
             from_server.select_folder(folder_name[0], readonly=True)
             to_server.select_folder(folder_name[1])
             uids = from_server.search()
-            total = len(uids)
+            # total = len(uids)
 
             if not to_server.folder_exists(folder_name[1]):
                 to_server.create_folder(folder_name[1])
 
-            for index, uid in enumerate(uids):
-                print(f'{uid}\t{index + 1}/{total}')
-
+            for _, uid in enumerate(uids):
                 message = load_message(from_server, folder_name, uid, cache_dir)
                 store_message(to_server, folder_name, uid, message, cache_dir)
 
@@ -122,4 +119,4 @@ if __name__ == '__main__':
                 imap_out.create_folder(target_name)
 
         print(source_name, '->', target_delimiter.join(parts))
-        move_messages(imap_in, imap_out, ((source_name, target_name),))
+        move_messages(imap_in, imap_out, ((source_name, target_name),), cache_dir)

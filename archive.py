@@ -1,0 +1,85 @@
+"""Move messages in the Archive folder into subfolder according to their receive date."""
+from sys import argv
+from imap_util import IMAPCredentials
+from imapclient.response_types import Envelope
+import logging
+from email.header import decode_header
+
+ARCHIVE = b'\\Archive'
+INTERNALDATE = b'INTERNALDATE'
+ENVELOPE = b'ENVELOPE'
+DELIMITER = '.'
+LOGGER = logging.getLogger(__name__)
+
+if __name__ == '__main__':
+    logging.basicConfig(level=logging.INFO, )
+
+    context = argv[1]
+
+    server = IMAPCredentials.load(context).connect()
+
+    # retrieve the name of the folder having the \Archive flag
+    archive_folder = server.find_special_folder(ARCHIVE)
+    LOGGER.info('archive folder is %s', archive_folder)
+
+    # retrieve a list of 2nd level archive subfolders
+    folders = server.list_folders(archive_folder)
+    subfolders = {}
+    for flags, delimiter, name in folders:
+        DELIMITER = delimiter.decode()
+        names = name.split(DELIMITER)
+        if len(names) == 2:
+            subfolders[names[1]] = name  # folder_name: folder_path
+
+    try:
+        # fetch all messages in the archive folder
+        server.select_folder(archive_folder)
+        messages = server.fetch(server.search(), ENVELOPE)  
+
+        to_move = {}
+        for uid, message in messages.items():
+            envelope: Envelope = message[ENVELOPE]
+
+            # decode RFC 2047 encoded words
+            subject = ''
+            for (word, encoding) in decode_header(envelope.subject.decode()):
+                if encoding:
+                    # encoded word
+                    subject += word.decode(encoding)
+                elif isinstance(word, bytes):
+                    # bytestring without encoding
+                    subject += word.decode()
+                elif isinstance(word,str):
+                    # normal string
+                    subject += word
+                else:
+                    raise ValueError()
+
+            # parse year as str
+            name = str(envelope.date.year)
+
+            # lookup path
+            path = subfolders.get(name, f'{archive_folder}{DELIMITER}{name}')
+
+            # create folder if it does not exist
+            if name not in subfolders:
+                server.create_folder(path)
+                subfolders[name] = path
+                LOGGER.info('new archive folder %s', path)
+
+            target = to_move.setdefault(path, {})
+            target.setdefault('uids', []).append(uid)
+            target.setdefault('names', []).append(subject)
+
+        # move messages to target folder bulk
+        for path, data in to_move.items():
+            uids, names = data['uids'], data['names']
+            server.move(uids, path)
+
+            for i in range(0, len(uids)):
+                LOGGER.info('moved message %s "%s" to %s', uids[i], names[i], path)
+
+    finally:
+        server.close_folder()
+
+    server.logout()

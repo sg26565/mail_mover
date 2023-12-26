@@ -1,7 +1,5 @@
-.venv/
-*.dat
-oli/
-sandra/
-tine/
-__pycache__/
-*.ini
+__pycache__
+.venv
+.vscode
+oli_gmx.ini
+oli_strato.ini
