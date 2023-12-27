@@ -5,12 +5,15 @@ metadata:
   name: mail-archive-gmx
 
 spec:
-  schedule: '0 * * * *'
+  schedule: "0 * * * *"
 
   jobTemplate:
     spec:
       template:
         spec:
+          imagePullSecrets:
+            - name: ghcr-login-secret
+
           restartPolicy: Never
 
           volumes:
@@ -20,12 +23,12 @@ spec:
 
           containers:
             - name: mail-archive
-              image: k3s.lan:5000/mail-archive
+              image: ghcr.io/sg26565/mail_mover:latest
 
               command:
-              - python
-              - archive.py
-              - /var/run/secrets/gmx
+                - python
+                - archive.py
+                - /var/run/secrets/gmx
 
               volumeMounts:
                 - name: credentials
@@ -39,12 +42,15 @@ metadata:
   name: mail-archive-strato
 
 spec:
-  schedule: '30 * * * *'
+  schedule: "30 * * * *"
 
   jobTemplate:
     spec:
       template:
         spec:
+          imagePullSecrets:
+            - name: ghcr-login-secret
+
           restartPolicy: Never
 
           volumes:
@@ -54,12 +60,12 @@ spec:
 
           containers:
             - name: mail-archive
-              image: k3s.lan:5000/mail-archive
+              image: ghcr.io/sg26565/mail_mover:latest
 
               command:
-              - python
-              - archive.py
-              - /var/run/secrets/strato
+                - python
+                - archive.py
+                - /var/run/secrets/strato
 
               volumeMounts:
                 - name: credentials
