@@ -1,8 +1,11 @@
 FROM python:3.12
 
-WORKDIR /usr/src/app
+RUN useradd -m python
+
+WORKDIR /home/python
+USER python
 
 COPY archive.py imap_util.py requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --user --no-cache-dir --requirement requirements.txt
 
 CMD ["python", "./archive.py"]
