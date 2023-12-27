@@ -13,7 +13,7 @@ spec:
         secretName: imap-credentials
 
   containers:
-    - name: hakos
+    - name: mail-archive
       image: k3s.lan:5000/mail-archive
 
       command:
