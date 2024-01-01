@@ -3,3 +3,4 @@ __pycache__
 .vscode
 oli_gmx.ini
 oli_strato.ini
+*secret.yaml
