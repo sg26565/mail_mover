@@ -1,14 +1,27 @@
-[tool.poetry]
+[project]
 name = "mail-mover"
 version = "0.1.0"
-description = ""
-authors = ["Oliver Treichel <oliver.treichel@gmx.de>"]
+description = "Sortiert IMAP-Mails in Archivordner"
+authors = [{ name = "Oliver Treichel", email = "oliver.treichel@gmx.de" }]
+requires-python = ">=3.12"
+dependencies = [
+    "IMAPClient>=3.0.1,<4",
+]
 
-[tool.poetry.dependencies]
-python = "^3.12"
-IMAPClient = "^3.0.1"
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+]
 
+[tool.uv]
+package = false
 
-[build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.format]
+quote-style = "single"

@@ -1,11 +1,20 @@
 FROM python:3.13
 
+COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
+
 RUN useradd -m python
 
 WORKDIR /home/python
 USER python
 
-COPY archive.py imap_util.py requirements.txt ./
-RUN pip install --user --no-cache-dir --requirement requirements.txt
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    PATH="/home/python/.venv/bin:$PATH"
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-cache
+
+COPY archive.py imap_util.py ./
 
 CMD ["python", "./archive.py"]
