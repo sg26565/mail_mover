@@ -1,9 +1,12 @@
 """Move messages in the Archive folder into subfolder according to their receive date."""
-from sys import argv
-from imap_util import IMAPCredentials
-from imapclient.response_types import Envelope
+
 import logging
 from email.header import decode_header
+from sys import argv
+
+from imapclient.response_types import Envelope
+
+from imap_util import IMAPCredentials
 
 ARCHIVE = b'\\Archive'
 INTERNALDATE = b'INTERNALDATE'
@@ -12,7 +15,9 @@ DELIMITER = '.'
 LOGGER = logging.getLogger(__name__)
 
 if __name__ == '__main__':
-    logging.basicConfig(level=logging.INFO, )
+    logging.basicConfig(
+        level=logging.INFO,
+    )
 
     context = argv[1]
 
@@ -25,7 +30,7 @@ if __name__ == '__main__':
     # retrieve a list of 2nd level archive subfolders
     folders = server.list_folders(archive_folder)
     subfolders = {}
-    for flags, delimiter, name in folders:
+    for _flags, delimiter, name in folders:
         DELIMITER = delimiter.decode()
         names = name.split(DELIMITER)
         if len(names) == 2:
@@ -34,7 +39,7 @@ if __name__ == '__main__':
     try:
         # fetch all messages in the archive folder
         server.select_folder(archive_folder)
-        messages = server.fetch(server.search(), ENVELOPE)  
+        messages = server.fetch(server.search(), [ENVELOPE, INTERNALDATE])
 
         to_move = {}
         for uid, message in messages.items():
@@ -42,21 +47,22 @@ if __name__ == '__main__':
 
             # decode RFC 2047 encoded words
             subject = ''
-            for (word, encoding) in decode_header(envelope.subject.decode()):
+            for word, encoding in decode_header((envelope.subject or b'').decode()):
                 if encoding:
                     # encoded word
                     subject += word.decode(encoding)
                 elif isinstance(word, bytes):
                     # bytestring without encoding
                     subject += word.decode()
-                elif isinstance(word,str):
+                elif isinstance(word, str):
                     # normal string
                     subject += word
                 else:
                     raise ValueError()
 
-            # parse year as str
-            name = str(envelope.date.year)
+            # use the receive date; fall back to the Date header if the server provides none
+            date = message.get(INTERNALDATE) or envelope.date
+            name = str(date.year)
 
             # lookup path
             path = subfolders.get(name, f'{archive_folder}{DELIMITER}{name}')
