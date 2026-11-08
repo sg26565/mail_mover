@@ -5,7 +5,7 @@ description = "Sortiert IMAP-Mails in Archivordner"
 authors = [{ name = "Oliver Treichel", email = "oliver.treichel@gmx.de" }]
 requires-python = ">=3.12"
 dependencies = [
-    "IMAPClient>=3.0.1,<4",
+    "IMAPClient>=4.1.0,<5",
 ]
 
 [dependency-groups]
