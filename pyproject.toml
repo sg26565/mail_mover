@@ -3,7 +3,7 @@ name = "mail-mover"
 version = "0.1.0"
 description = "Sortiert IMAP-Mails in Archivordner"
 authors = [{ name = "Oliver Treichel", email = "oliver.treichel@gmx.de" }]
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "IMAPClient>=4.1.0,<5",
 ]
@@ -17,7 +17,6 @@ dev = [
 package = false
 
 [tool.ruff]
-target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
