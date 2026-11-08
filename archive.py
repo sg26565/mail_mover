@@ -34,7 +34,7 @@ if __name__ == '__main__':
     try:
         # fetch all messages in the archive folder
         server.select_folder(archive_folder)
-        messages = server.fetch(server.search(), ENVELOPE)  
+        messages = server.fetch(server.search(), [ENVELOPE, INTERNALDATE])
 
         to_move = {}
         for uid, message in messages.items():
@@ -42,7 +42,7 @@ if __name__ == '__main__':
 
             # decode RFC 2047 encoded words
             subject = ''
-            for (word, encoding) in decode_header(envelope.subject.decode()):
+            for (word, encoding) in decode_header((envelope.subject or b'').decode()):
                 if encoding:
                     # encoded word
                     subject += word.decode(encoding)
@@ -55,8 +55,9 @@ if __name__ == '__main__':
                 else:
                     raise ValueError()
 
-            # parse year as str
-            name = str(envelope.date.year)
+            # use the receive date; fall back to the Date header if the server provides none
+            date = message.get(INTERNALDATE) or envelope.date
+            name = str(date.year)
 
             # lookup path
             path = subfolders.get(name, f'{archive_folder}{DELIMITER}{name}')
