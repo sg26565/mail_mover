@@ -14,7 +14,7 @@ spec:
 
   containers:
     - name: mail-archive
-      image: k3s.lan:5000/mail-archive
+      image: registry.treichels.net/mail-archive
 
       command:
       - /usr/bin/sleep
