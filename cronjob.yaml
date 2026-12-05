@@ -6,9 +6,12 @@ metadata:
 
 spec:
   schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
 
   jobTemplate:
     spec:
+      # a hanging run must not block the next hours
+      activeDeadlineSeconds: 1800
       template:
         spec:
           imagePullSecrets:
@@ -43,9 +46,12 @@ metadata:
 
 spec:
   schedule: "30 * * * *"
+  concurrencyPolicy: Forbid
 
   jobTemplate:
     spec:
+      # a hanging run must not block the next hours
+      activeDeadlineSeconds: 1800
       template:
         spec:
           imagePullSecrets:
