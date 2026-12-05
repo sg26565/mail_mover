@@ -1,5 +1,4 @@
-# Image for archive.py; move.py is not included. Built and pushed to ghcr.io by
-# .github/workflows/build_container_image.yaml.
+# Image for archive.py. Built and pushed to ghcr.io by .github/workflows/build_container_image.yaml.
 FROM python:3.14
 
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv

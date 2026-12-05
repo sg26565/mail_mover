@@ -48,6 +48,14 @@ def decode_subject(raw: bytes | None) -> str:
     return subject
 
 
+def close_quietly(action, what: str):
+    """Run a cleanup step; log its failure instead of raising so an earlier exception is not masked."""
+    try:
+        action()
+    except Exception:
+        LOGGER.warning('could not %s', what, exc_info=True)
+
+
 if __name__ == '__main__':
     logging.basicConfig(
         level=logging.INFO,
@@ -57,63 +65,69 @@ if __name__ == '__main__':
 
     server = IMAPCredentials.load(context).connect()
 
-    # retrieve the name of the folder having the \Archive flag
-    archive_folder = server.find_special_folder(ARCHIVE)
-    LOGGER.info('archive folder is %s', archive_folder)
-
-    # retrieve the existing year folders, i.e. direct subfolders of the archive (<archive><delimiter><year>);
-    # deeper levels are ignored
-    folders = server.list_folders(archive_folder)
-    subfolders = {}  # year: folder path
-    for _flags, delimiter, name in folders:
-        DELIMITER = delimiter.decode()
-        names = name.split(DELIMITER)
-        if len(names) == 2:
-            subfolders[names[1]] = name
-
     try:
+        # retrieve the name of the folder having the \Archive flag
+        archive_folder = server.find_special_folder(ARCHIVE)
+        if archive_folder is None:
+            raise SystemExit(f'no folder with the {ARCHIVE.decode()} flag; nothing to archive')
+        LOGGER.info('archive folder is %s', archive_folder)
+
+        # retrieve the existing year folders, i.e. direct subfolders of the archive (<archive><delimiter><year>);
+        # deeper levels are ignored
+        folders = server.list_folders(archive_folder)
+        subfolders = {}  # year: folder path
+        for _flags, delimiter, name in folders:
+            DELIMITER = delimiter.decode()
+            names = name.split(DELIMITER)
+            if len(names) == 2:
+                subfolders[names[1]] = name
+
         # fetch all messages in the archive folder; ENVELOPE carries subject and Date header without
         # downloading the message bodies
         server.select_folder(archive_folder)
-        messages = server.fetch(server.search(), [ENVELOPE, INTERNALDATE])
+        try:
+            messages = server.fetch(server.search(), [ENVELOPE, INTERNALDATE])
 
-        # first decide the target of every message, then move them per folder in one MOVE command;
-        # nothing is moved if this loop fails
-        to_move = {}  # folder path: {'uids': [...], 'names': [subject, ...]}
-        for uid, message in messages.items():
-            envelope: Envelope = message[ENVELOPE]
-            subject = decode_subject(envelope.subject)
+            # first decide the target of every message, then move them per folder in one MOVE command;
+            # nothing is moved if this loop fails
+            to_move = {}  # folder path: {'uids': [...], 'names': [subject, ...]}
+            for uid, message in messages.items():
+                envelope: Envelope = message[ENVELOPE]
+                subject = decode_subject(envelope.subject)
 
-            # use the receive date; fall back to the Date header if the server provides none
-            date = message.get(INTERNALDATE) or envelope.date
-            if date is None:
-                # stays in the archive folder and is reported again on every run
-                LOGGER.warning('skipped message %s "%s": no receive date and no Date header', uid, subject)
-                continue
-            name = str(date.year)
+                # use the receive date; fall back to the Date header if the server provides none
+                date = message.get(INTERNALDATE) or envelope.date
+                if date is None:
+                    # stays in the archive folder and is reported again on every run
+                    LOGGER.warning('skipped message %s "%s": no receive date and no Date header', uid, subject)
+                    continue
+                name = str(date.year)
 
-            # target folder of this year, existing or to be created
-            path = subfolders.get(name, f'{archive_folder}{DELIMITER}{name}')
+                # target folder of this year, existing or to be created
+                path = subfolders.get(name, f'{archive_folder}{DELIMITER}{name}')
 
-            # create a missing year folder right away, MOVE needs an existing target
-            if name not in subfolders:
-                server.create_folder(path)
-                subfolders[name] = path
-                LOGGER.info('new archive folder %s', path)
+                # create a missing year folder right away, MOVE needs an existing target; subscribe it so mail
+                # clients that only show subscribed folders list it
+                if name not in subfolders:
+                    server.create_folder(path)
+                    server.subscribe_folder(path)
+                    subfolders[name] = path
+                    LOGGER.info('new archive folder %s', path)
 
-            target = to_move.setdefault(path, {})
-            target.setdefault('uids', []).append(uid)
-            target.setdefault('names', []).append(subject)
+                target = to_move.setdefault(path, {})
+                target.setdefault('uids', []).append(uid)
+                target.setdefault('names', []).append(subject)
 
-        # one MOVE (RFC 6851) per target folder for all of its messages
-        for path, data in to_move.items():
-            uids, names = data['uids'], data['names']
-            server.move(uids, path)
+            # one MOVE (RFC 6851) per target folder for all of its messages
+            for path, data in to_move.items():
+                uids, names = data['uids'], data['names']
+                server.move(uids, path)
 
-            for i in range(0, len(uids)):
-                LOGGER.info('moved message %s "%s" to %s', uids[i], names[i], path)
+                for i in range(0, len(uids)):
+                    LOGGER.info('moved message %s "%s" to %s', uids[i], names[i], path)
+
+        finally:
+            close_quietly(server.close_folder, 'close the archive folder')
 
     finally:
-        server.close_folder()
-
-    server.logout()
+        close_quietly(server.logout, 'log out')
