@@ -30,8 +30,7 @@ aus dem Archivordner eines Postfachs in einen Unterordner für ihr Empfangsjahr 
 | `archive.py` | Archivlauf für ein Postfach. Aufruf: `python archive.py <zugangsdatei>`. |
 | `move.py` | Migration Gmail → Strato, mit JSON-Cache je Mail. Nicht im Image. |
 | `cronjob.yaml` | Zwei CronJobs: `mail-archive-gmx` (Minute 0) und `mail-archive-strato` (Minute 30), stündlich. |
-| `externalsecret.yaml` | Pull-Secret `ghcr-login-secret` aus AWS SSM (`/k3s/default/.dockerconfigjson`). |
-| `kustomization.yaml` | Bündelt `cronjob.yaml` und `externalsecret.yaml` im Namespace `default`. |
+| `kustomization.yaml` | Bündelt `cronjob.yaml` im Namespace `default`. |
 | `pod.yaml` | Pod zum lokalen Testen (`sleep 8h`, dann `kubectl exec`) mit den Zugangsdateien und `ghcr.io/…:latest`. Nicht Teil der Kustomization. |
 | `Dockerfile` | `python:3.14`, Abhängigkeiten per `uv sync --locked`, enthält nur `archive.py` und `imap_util.py`. |
 
@@ -100,7 +99,7 @@ dem APPEND steht dort `target_uid`. Ein Neustart überspringt so schon kopierte 
 
 - CronJobs: `concurrencyPolicy: Forbid`, `activeDeadlineSeconds: 1800` – ein hängender Lauf wird nach
   30 min beendet und blockiert die folgenden nicht.
-- Image: `ghcr.io/sg26565/mail_mover:<VERSION_PREFIX>.<Laufnummer>` (zusätzlich `latest`), gebaut bei einem
+- Image: `ghcr.io/sg26565/mail_mover:<VERSION_PREFIX>.<Laufnummer>` (zusätzlich `latest`), öffentlich, also ohne Pull-Secret, gebaut bei einem
   Push auf `main`, der den Image-Inhalt ändert (`*.py`, `Dockerfile`, `pyproject.toml`, `uv.lock`, …). Der
   Commit bekommt den Tag `v<Version>`. PRs bauen nur zur Probe.
 - Die CronJobs nutzen eine feste Version. Eine Codeänderung wirkt erst, wenn `cronjob.yaml` auf die neue
