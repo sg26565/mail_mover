@@ -32,7 +32,7 @@ aus dem Archivordner eines Postfachs in einen Unterordner für ihr Empfangsjahr 
 | `cronjob.yaml` | Zwei CronJobs: `mail-archive-gmx` (Minute 0) und `mail-archive-strato` (Minute 30), stündlich. |
 | `externalsecret.yaml` | Pull-Secret `ghcr-login-secret` aus AWS SSM (`/k3s/default/.dockerconfigjson`). |
 | `kustomization.yaml` | Bündelt `cronjob.yaml` und `externalsecret.yaml` im Namespace `default`. |
-| `pod.yaml` | Manueller Debug-Pod (`sleep 8h`) mit den Zugangsdateien. Nicht Teil der Kustomization. |
+| `pod.yaml` | Pod zum lokalen Testen (`sleep 8h`, dann `kubectl exec`) mit den Zugangsdateien und `ghcr.io/…:latest`. Nicht Teil der Kustomization. |
 | `Dockerfile` | `python:3.14`, Abhängigkeiten per `uv sync --locked`, enthält nur `archive.py` und `imap_util.py`. |
 
 ## Zugangsdatei
@@ -110,9 +110,7 @@ dem APPEND steht dort `target_uid`. Ein Neustart überspringt so schon kopierte 
 
 ## Bekannte Abweichungen (Ist ≠ vermutlich gewollt)
 
-Stand Code-Review 2026-12-05:
-
-1. `pod.yaml` zieht von `registry.treichels.net`, das Anmeldung verlangt. Ein `imagePullSecret` fehlt.
+Keine bekannten (Stand 2026-12-05).
 
 ## Erweiterungspunkte
 
