@@ -1,3 +1,19 @@
+"""One-off migration of a Gmail mailbox to Strato (legacy, not part of the container image).
+
+Usage: python move.py <context>
+
+Reads <context>_google.ini (source) and <context>_strato.ini (target) from the current directory and copies
+every message without deleting it from the source: first the fixed Gmail system folders (see the mapping
+below), then all other labels as folders of the same name with '.' as delimiter.
+
+Every message is cached as JSON in <script dir>/<context>/<target folder>/<source uid>.json. After a
+successful APPEND the target UID is added there, so a restarted run skips messages already copied.
+
+Known issues, kept as is because the migration is done: the target folder is selected before it is created,
+the subfolder loop also tries to create the empty folder name '', msg.as_string() may alter the raw message,
+and the APPEND status check matches only one server's wording.
+"""
+
 import email
 import json
 import os
@@ -11,11 +27,15 @@ from imapclient import IMAPClient
 
 from imap_util import IMAPCredentials
 
+# APPEND response with UIDPLUS (RFC 4315): [APPENDUID <uidvalidity> <uid>] <status text>
 _PATTERN = re.compile(r'\[APPENDUID ([0-9]+) ([0-9]+)\] (.*)')
 
 
 def load_message(server: IMAPClient, folder: set[str], uid: int, cache_dir: str):
-    """Load a mail message from an IMAP server."""
+    """Load a mail message from the cache or, if not cached yet, from the IMAP server.
+
+    folder is a (source, target) pair; the cache is keyed by target folder and source UID.
+    """
     cache_file = path.join(cache_dir, folder[1], f'{uid}.json')
     os.makedirs(path.dirname(cache_file), exist_ok=True)
 
@@ -43,7 +63,10 @@ def load_message(server: IMAPClient, folder: set[str], uid: int, cache_dir: str)
 
 
 def store_message(server: IMAPClient, folder: set[str], uid: int, message: dict, cache_dir: str):
-    """Store a mail messase to an IMAP server."""
+    """Append a message to the target folder unless the cache shows it was copied already.
+
+    Records the target UID in the cache file, which makes a restarted run skip this message.
+    """
     if 'target_uid' not in message:
         response = server.append(
             folder=folder[1],
@@ -64,6 +87,7 @@ def store_message(server: IMAPClient, folder: set[str], uid: int, message: dict,
                 json.dump(message, f, indent=4)
 
 
+# copies only; the source mailbox is opened read-only and stays unchanged
 def move_messages(from_server: IMAPClient, to_server: IMAPClient, folders: Iterable[set[str]], cache_dir: str):
     for folder_name in folders:
         print(f'Selecting {folder_name[0]} -> {folder_name[1]}.')
@@ -111,6 +135,7 @@ if __name__ == '__main__':
         cache_dir,
     )
 
+    # Gmail labels become folders on the target, created level by level
     target_delimiter = '.'
 
     for flags, source_delimiter, source_name in imap_in.list_folders():
