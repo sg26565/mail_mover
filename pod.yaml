@@ -9,9 +9,6 @@ metadata:
 spec:
   restartPolicy: Never
 
-  imagePullSecrets:
-    - name: ghcr-login-secret
-
   volumes:
     - name: credentials
       secret:

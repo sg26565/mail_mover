@@ -4,4 +4,3 @@ __pycache__
 oli_gmx.ini
 oli_strato.ini
 *secret.yaml
-!externalsecret.yaml
