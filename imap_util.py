@@ -23,6 +23,8 @@ class IMAPCredentials:
     port: int = 993
     ssl: bool = True
     ssl_ca_file: str = None
+    # seconds; without a timeout a stalled server blocks the job forever
+    timeout: float = 60
 
     @classmethod
     def load(_cls: type[T], filename: str) -> T:
@@ -74,7 +76,7 @@ class IMAPCredentials:
         if self.ssl and self.ssl_ca_file:
             ssl_context = ssl.create_default_context(cafile=self.ssl_ca_file)
 
-        client = IMAPClient(host=self.host, port=self.port, ssl_context=ssl_context)
+        client = IMAPClient(host=self.host, port=self.port, ssl_context=ssl_context, timeout=self.timeout)
         client.login(username=self.username, password=self.password)
 
         LOGGER.info(

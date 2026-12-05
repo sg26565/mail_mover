@@ -14,6 +14,22 @@ ENVELOPE = b'ENVELOPE'
 DELIMITER = '.'
 LOGGER = logging.getLogger(__name__)
 
+
+def decode_subject(raw: bytes | None) -> str:
+    """Decode an RFC 2047 encoded subject; undecodable parts are replaced instead of raising."""
+    subject = ''
+    for word, encoding in decode_header((raw or b'').decode(errors='replace')):
+        if isinstance(word, str):
+            subject += word
+        else:
+            try:
+                subject += word.decode(encoding or 'utf-8', errors='replace')
+            except LookupError:
+                # unknown charset
+                subject += word.decode(errors='replace')
+    return subject
+
+
 if __name__ == '__main__':
     logging.basicConfig(
         level=logging.INFO,
@@ -44,24 +60,13 @@ if __name__ == '__main__':
         to_move = {}
         for uid, message in messages.items():
             envelope: Envelope = message[ENVELOPE]
-
-            # decode RFC 2047 encoded words
-            subject = ''
-            for word, encoding in decode_header((envelope.subject or b'').decode()):
-                if encoding:
-                    # encoded word
-                    subject += word.decode(encoding)
-                elif isinstance(word, bytes):
-                    # bytestring without encoding
-                    subject += word.decode()
-                elif isinstance(word, str):
-                    # normal string
-                    subject += word
-                else:
-                    raise ValueError()
+            subject = decode_subject(envelope.subject)
 
             # use the receive date; fall back to the Date header if the server provides none
             date = message.get(INTERNALDATE) or envelope.date
+            if date is None:
+                LOGGER.warning('skipped message %s "%s": no receive date and no Date header', uid, subject)
+                continue
             name = str(date.year)
 
             # lookup path
