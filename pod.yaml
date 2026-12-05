@@ -4,8 +4,13 @@ kind: Pod
 metadata:
   name: mail-mover
 
+# Nur zum lokalen Testen: kubectl apply -f pod.yaml, dann kubectl exec -it mail-mover -- bash.
+# Zieht das zuletzt auf main gebaute Image, die CronJobs nutzen eine feste Version.
 spec:
   restartPolicy: Never
+
+  imagePullSecrets:
+    - name: ghcr-login-secret
 
   volumes:
     - name: credentials
@@ -14,7 +19,7 @@ spec:
 
   containers:
     - name: mail-archive
-      image: registry.treichels.net/mail-archive
+      image: ghcr.io/sg26565/mail_mover:latest
 
       command:
       - /usr/bin/sleep
