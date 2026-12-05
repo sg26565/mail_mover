@@ -45,8 +45,11 @@ INI-Format, alle Schlüssel in der Sektion `[DEFAULT]`:
 | `username` | ja | – | Benutzername |
 | `password` | ja | – | Passwort |
 | `port` | nein | 993 | Port |
-| `ssl` | nein | `true` | Wird gelesen, beeinflusst die Verbindung aber nicht (siehe Abweichungen) |
+| `ssl` | nein | `true` | `true`: TLS ab Verbindungsbeginn (IMAPS). `false`: unverschlüsseltes IMAP, kein STARTTLS. |
 | `ssl_ca_file` | nein | – | CA-Datei für die TLS-Prüfung statt des System-Truststores |
+
+Erzeugen: `python imap_util.py -n <host> -u <user> -f <datei> [-p <port>] [--no-ssl] [--ssl_ca_file <pfad>]`.
+Ohne `-x` wird das Passwort abgefragt und landet nicht in der Shell-History.
 
 Der Socket-Timeout ist fest 60 s (`IMAPCredentials.timeout`) und nicht über die Datei einstellbar.
 
@@ -109,10 +112,7 @@ dem APPEND steht dort `target_uid`. Ein Neustart überspringt so schon kopierte 
 
 Stand Code-Review 2026-12-05:
 
-1. `ssl = false` in der Zugangsdatei wird ignoriert, die Verbindung ist immer TLS.
-2. `python imap_util.py …` ohne `-p` bricht mit `TypeError` ab (int-Port in `ConfigParser.set`). `--ssl`
-   wird nie ausgewertet.
-3. `pod.yaml` zieht von `registry.treichels.net`, das Anmeldung verlangt. Ein `imagePullSecret` fehlt.
+1. `pod.yaml` zieht von `registry.treichels.net`, das Anmeldung verlangt. Ein `imagePullSecret` fehlt.
 
 ## Erweiterungspunkte
 
