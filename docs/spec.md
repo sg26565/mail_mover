@@ -10,8 +10,6 @@ mail_mover hält IMAP-Postfächer aufgeräumt. Produktiv läuft nur **archive.py
 aus dem Archivordner eines Postfachs in einen Unterordner für ihr Empfangsjahr (`Archive/2025`,
 `Archive/2026`, …). Wer eine Mail archiviert, muss sich um das Jahr nicht kümmern.
 
-`move.py` ist ein einmaliges Migrationswerkzeug (Gmail → Strato) und gehört nicht zum Container-Image.
-
 ## Begriffe
 
 | Begriff | Bedeutung |
@@ -28,7 +26,6 @@ aus dem Archivordner eines Postfachs in einen Unterordner für ihr Empfangsjahr 
 |---|---|
 | `imap_util.py` | `IMAPCredentials`: Zugangsdatei laden/schreiben, Verbindung aufbauen und anmelden. Als Skript: Zugangsdatei erzeugen. |
 | `archive.py` | Archivlauf für ein Postfach. Aufruf: `python archive.py <zugangsdatei>`. |
-| `move.py` | Migration Gmail → Strato, mit JSON-Cache je Mail. Nicht im Image. |
 | `cronjob.yaml` | Zwei CronJobs: `mail-archive-gmx` (Minute 0) und `mail-archive-strato` (Minute 30), stündlich. |
 | `kustomization.yaml` | Bündelt `cronjob.yaml` im Namespace `default`. |
 | `pod.yaml` | Pod zum lokalen Testen (`sleep 8h`, dann `kubectl exec`) mit den Zugangsdateien und `ghcr.io/…:latest`. Nicht Teil der Kustomization. |
@@ -58,7 +55,7 @@ Im Cluster liegen die Dateien im Secret `imap-credentials` (Schlüssel `gmx`, `s
 ## Verhalten von archive.py
 
 1. Zugangsdatei laden, per IMAPS verbinden und anmelden.
-2. Archivordner über `\Archive` ermitteln.
+2. Archivordner über `\Archive` ermitteln. Gibt es keinen, endet der Lauf mit Exit-Code 1 und einer Meldung.
 3. Unterordner des Archivordners auflisten. Jeder Ordner mit genau zwei Pfadteilen
    (`<Archiv><Trenner><Name>`) wird als vorhandener Jahresordner gemerkt. Der Hierarchietrenner kommt
    vom Server, ersatzweise `.`.
@@ -68,10 +65,12 @@ Im Cluster liegen die Dateien im Secret `imap-credentials` (Schlüssel `gmx`, `s
      nie wird deshalb abgebrochen.
    - Jahr = Jahr des Empfangsdatums. Fehlt jedes Datum, bleibt die Mail mit einer WARNING im Log im
      Archivordner liegen und wird beim nächsten Lauf erneut gemeldet.
-   - Fehlt der Jahresordner, wird er sofort angelegt.
+   - Fehlt der Jahresordner, wird er sofort angelegt und abonniert. Manche Mail-Programme zeigen nur
+     abonnierte Ordner.
    - Die UID wird dem Zielordner zugeordnet.
 6. Erst nach Schritt 5: je Zielordner ein `MOVE` mit allen UIDs, dann eine Logzeile pro Mail.
-7. Ordner schließen, abmelden.
+7. Ordner schließen und abmelden, auch nach einem Fehler. Scheitert einer dieser Schritte, steht das als
+   WARNING im Log. Der ursprüngliche Fehler bleibt der, mit dem der Lauf endet.
 
 Eigenschaften:
 
@@ -81,19 +80,6 @@ Eigenschaften:
   wird gar nichts verschoben. Nur schon angelegte Jahresordner bleiben.
 - Nur der Archivordner selbst wird bearbeitet, nicht seine Unterordner.
 - Logging mit Level INFO auf stderr. Der Exit-Code ist ≠ 0 bei jeder Ausnahme, damit der Job als fehlgeschlagen gilt.
-
-## Verhalten von move.py (Altlast)
-
-`python move.py <kontext>` liest `<kontext>_google.ini` und `<kontext>_strato.ini` und kopiert, ohne zu
-löschen:
-
-1. feste Zuordnung `INBOX→INBOX`, `[Gmail]/Archiv→Archive`, `[Gmail]/Entwürfe→Drafts`,
-   `[Gmail]/Gesendet→Sent Items`, `[Gmail]/Papierkorb→Trash`, `[Gmail]/Spam→Spam`;
-2. danach alle übrigen Gmail-Labels (ohne `\Noselect`, `\All`, `[Gmail]/…`) auf gleich benannte Ordner mit
-   Trenner `.`.
-
-Jede Mail wird als JSON unter `<skriptordner>/<kontext>/<zielordner>/<uid>.json` zwischengespeichert. Nach
-dem APPEND steht dort `target_uid`. Ein Neustart überspringt so schon kopierte Mails.
 
 ## Betrieb
 

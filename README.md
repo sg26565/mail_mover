@@ -24,7 +24,6 @@ Die ausführliche Beschreibung des Verhaltens steht in [docs/spec.md](docs/spec.
 |---|---|
 | `archive.py` | Der Archivlauf für ein Postfach |
 | `imap_util.py` | Zugangsdatei lesen und schreiben, Verbindung aufbauen |
-| `move.py` | Einmalige Migration Gmail → Strato, erledigt und nicht im Image |
 | `cronjob.yaml` | Je ein CronJob pro Postfach |
 | `pod.yaml` | Pod zum Testen im Cluster |
 | `Dockerfile` | Image mit `archive.py` und `imap_util.py` |
