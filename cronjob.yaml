@@ -23,7 +23,7 @@ spec:
 
           containers:
             - name: mail-archive
-              image: ghcr.io/sg26565/mail_mover:latest
+              image: ghcr.io/sg26565/mail_mover:1.0.22
 
               command:
                 - python
@@ -60,7 +60,7 @@ spec:
 
           containers:
             - name: mail-archive
-              image: ghcr.io/sg26565/mail_mover:latest
+              image: ghcr.io/sg26565/mail_mover:1.0.22
 
               command:
                 - python
