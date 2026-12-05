@@ -104,7 +104,9 @@ dem APPEND steht dort `target_uid`. Ein Neustart überspringt so schon kopierte 
   Push auf `main`, der den Image-Inhalt ändert (`*.py`, `Dockerfile`, `pyproject.toml`, `uv.lock`, …). Der
   Commit bekommt den Tag `v<Version>`. PRs bauen nur zur Probe.
 - Die CronJobs nutzen eine feste Version. Eine Codeänderung wirkt erst, wenn `cronjob.yaml` auf die neue
-  Version gehoben ist (Renovate).
+  Version gehoben ist. Das macht Renovate per PR: `renovate.json` meldet `cronjob.yaml` beim
+  Kubernetes-Manager an. Voraussetzung ist, dass das Paket auf ghcr öffentlich ist, sonst sieht Renovate
+  die Tags nicht.
 - Lint: `ruff check` und `ruff format --check` in der CI. Tests gibt es keine.
 - Python ≥ 3.14, einzige Laufzeitabhängigkeit `IMAPClient >=4.1,<5`.
 
