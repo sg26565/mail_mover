@@ -1,4 +1,15 @@
-"""Move messages in the Archive folder into subfolder according to their receive date."""
+"""Move messages in the Archive folder into subfolders according to their receive date.
+
+Usage: python archive.py <credentials file>
+
+The archive folder is found by its SPECIAL-USE flag \\Archive (RFC 6154), so its name differs per provider
+and is not configured. Every message in it is moved to <archive>/<year>, e.g. Archive.2026; missing year
+folders are created. Subfolders of the archive are not touched, so a second run finds an empty archive
+folder and does nothing.
+
+Runs hourly as a Kubernetes CronJob per mailbox (cronjob.yaml). Any exception ends the process with a
+non-zero exit code so the job is marked as failed.
+"""
 
 import logging
 from email.header import decode_header
@@ -8,16 +19,23 @@ from imapclient.response_types import Envelope
 
 from imap_util import IMAPCredentials
 
+# SPECIAL-USE flag of the archive folder
 ARCHIVE = b'\\Archive'
+# FETCH data items; IMAPClient returns them as bytes keys
 INTERNALDATE = b'INTERNALDATE'
 ENVELOPE = b'ENVELOPE'
+# hierarchy delimiter; only a fallback, the server's delimiter overrides it when the folders are listed
 DELIMITER = '.'
 LOGGER = logging.getLogger(__name__)
 
 
 def decode_subject(raw: bytes | None) -> str:
-    """Decode an RFC 2047 encoded subject; undecodable parts are replaced instead of raising."""
+    """Decode an RFC 2047 encoded subject; undecodable parts are replaced instead of raising.
+
+    The subject is only used for logging, so a broken header must never stop the run.
+    """
     subject = ''
+    # decode_header yields (str, None) for plain text and (bytes, charset) for encoded words
     for word, encoding in decode_header((raw or b'').decode(errors='replace')):
         if isinstance(word, str):
             subject += word
@@ -43,21 +61,25 @@ if __name__ == '__main__':
     archive_folder = server.find_special_folder(ARCHIVE)
     LOGGER.info('archive folder is %s', archive_folder)
 
-    # retrieve a list of 2nd level archive subfolders
+    # retrieve the existing year folders, i.e. direct subfolders of the archive (<archive><delimiter><year>);
+    # deeper levels are ignored
     folders = server.list_folders(archive_folder)
-    subfolders = {}
+    subfolders = {}  # year: folder path
     for _flags, delimiter, name in folders:
         DELIMITER = delimiter.decode()
         names = name.split(DELIMITER)
         if len(names) == 2:
-            subfolders[names[1]] = name  # folder_name: folder_path
+            subfolders[names[1]] = name
 
     try:
-        # fetch all messages in the archive folder
+        # fetch all messages in the archive folder; ENVELOPE carries subject and Date header without
+        # downloading the message bodies
         server.select_folder(archive_folder)
         messages = server.fetch(server.search(), [ENVELOPE, INTERNALDATE])
 
-        to_move = {}
+        # first decide the target of every message, then move them per folder in one MOVE command;
+        # nothing is moved if this loop fails
+        to_move = {}  # folder path: {'uids': [...], 'names': [subject, ...]}
         for uid, message in messages.items():
             envelope: Envelope = message[ENVELOPE]
             subject = decode_subject(envelope.subject)
@@ -65,14 +87,15 @@ if __name__ == '__main__':
             # use the receive date; fall back to the Date header if the server provides none
             date = message.get(INTERNALDATE) or envelope.date
             if date is None:
+                # stays in the archive folder and is reported again on every run
                 LOGGER.warning('skipped message %s "%s": no receive date and no Date header', uid, subject)
                 continue
             name = str(date.year)
 
-            # lookup path
+            # target folder of this year, existing or to be created
             path = subfolders.get(name, f'{archive_folder}{DELIMITER}{name}')
 
-            # create folder if it does not exist
+            # create a missing year folder right away, MOVE needs an existing target
             if name not in subfolders:
                 server.create_folder(path)
                 subfolders[name] = path
@@ -82,7 +105,7 @@ if __name__ == '__main__':
             target.setdefault('uids', []).append(uid)
             target.setdefault('names', []).append(subject)
 
-        # move messages to target folder bulk
+        # one MOVE (RFC 6851) per target folder for all of its messages
         for path, data in to_move.items():
             uids, names = data['uids'], data['names']
             server.move(uids, path)

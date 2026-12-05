@@ -1,3 +1,21 @@
+"""IMAP credentials: read and write a credentials file, connect and log in.
+
+Credentials file (INI, all keys in [DEFAULT]):
+
+    host = imap.example.com      # required
+    username = user@example.com  # required
+    password = ...               # required
+    port = 993                   # optional, default 993
+    ssl = true                   # optional, default true; false = plain IMAP without STARTTLS
+    ssl_ca_file = /path/ca.crt   # optional, CA file instead of the system trust store
+
+Run as a script to create such a file:
+
+    python imap_util.py -n <host> -u <user> -f <file> [-p <port>] [--no-ssl] [--ssl_ca_file <path>]
+
+Without -x the password is prompted, so it does not end up in the shell history.
+"""
+
 import logging
 import ssl
 from argparse import ArgumentParser, BooleanOptionalAction
@@ -10,6 +28,7 @@ from imapclient import IMAPClient
 
 # type var needed to declare return type of load
 T = TypeVar('T', bound='IMAPCredentials')
+# all keys live in the INI default section, the file needs no section header of its own
 SECTION = 'DEFAULT'
 LOGGER = logging.getLogger(__name__)
 
@@ -29,7 +48,7 @@ class IMAPCredentials:
 
     @classmethod
     def load(_cls: type[T], filename: str) -> T:
-        """Load credentials from file."""
+        """Load credentials from file; optional keys keep their defaults when missing."""
         config = ConfigParser()
 
         with open(filename) as file:
@@ -55,9 +74,10 @@ class IMAPCredentials:
         return result
 
     def store(self: T, filename: str):
-        """Store credentials to file."""
+        """Store credentials to file. The password is written in plain text."""
         config = ConfigParser()
 
+        # ConfigParser only accepts strings
         config.set(SECTION, 'host', self.host)
         config.set(SECTION, 'port', str(self.port))
         config.set(SECTION, 'username', self.username)
@@ -72,7 +92,8 @@ class IMAPCredentials:
         LOGGER.info('stored credentials to file %s', filename)
 
     def connect(self: T) -> IMAPClient:
-        """Connect to IMAP Server."""
+        """Connect to the IMAP server and log in; raises on connection or login errors."""
+        # None lets IMAPClient use the system trust store
         ssl_context = None
         if self.ssl and self.ssl_ca_file:
             ssl_context = ssl.create_default_context(cafile=self.ssl_ca_file)
@@ -80,6 +101,7 @@ class IMAPCredentials:
         client = IMAPClient(host=self.host, port=self.port, ssl=self.ssl, ssl_context=ssl_context, timeout=self.timeout)
         client.login(username=self.username, password=self.password)
 
+        # log as URL without the password; '@' in the user name is escaped to keep the URL readable
         LOGGER.info(
             'connected to server imap://%s@%s:%d?ssl=%r',
             self.username.replace('@', '%40'),
@@ -92,6 +114,7 @@ class IMAPCredentials:
 
 
 if __name__ == '__main__':
+    # create a credentials file, see the module docstring
     parser = ArgumentParser(description='Store IMAP Credentials')
     parser.add_argument('-n', '--host', required=True, help='IMAP server host name')
     parser.add_argument('-p', '--port', type=int, default=993, help='IMAP server port (default=993)')
