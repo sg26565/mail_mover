@@ -1,8 +1,9 @@
 import logging
 import ssl
-from argparse import ArgumentParser
+from argparse import ArgumentParser, BooleanOptionalAction
 from configparser import ConfigParser
 from dataclasses import dataclass
+from getpass import getpass
 from typing import TypeVar
 
 from imapclient import IMAPClient
@@ -58,7 +59,7 @@ class IMAPCredentials:
         config = ConfigParser()
 
         config.set(SECTION, 'host', self.host)
-        config.set(SECTION, 'port', self.port)
+        config.set(SECTION, 'port', str(self.port))
         config.set(SECTION, 'username', self.username)
         config.set(SECTION, 'password', self.password)
         config.set(SECTION, 'ssl', str(self.ssl))
@@ -76,7 +77,7 @@ class IMAPCredentials:
         if self.ssl and self.ssl_ca_file:
             ssl_context = ssl.create_default_context(cafile=self.ssl_ca_file)
 
-        client = IMAPClient(host=self.host, port=self.port, ssl_context=ssl_context, timeout=self.timeout)
+        client = IMAPClient(host=self.host, port=self.port, ssl=self.ssl, ssl_context=ssl_context, timeout=self.timeout)
         client.login(username=self.username, password=self.password)
 
         LOGGER.info(
@@ -93,15 +94,24 @@ class IMAPCredentials:
 if __name__ == '__main__':
     parser = ArgumentParser(description='Store IMAP Credentials')
     parser.add_argument('-n', '--host', required=True, help='IMAP server host name')
-    parser.add_argument('-p', '--port', required=False, default=993, help='IMAP server port (default=993)')
+    parser.add_argument('-p', '--port', type=int, default=993, help='IMAP server port (default=993)')
     parser.add_argument('-u', '--username', metavar='USER', required=True, help='Mailbox user name')
-    parser.add_argument('-x', '--password', metavar='PWD', required=True, help='Mailbox password')
+    parser.add_argument(
+        '-x', '--password', metavar='PWD', help='Mailbox password (prompted if omitted, keeps it out of the history)'
+    )
     parser.add_argument('-f', '--file', required=True, help='Filename to store credentials')
-    parser.add_argument('--ssl', required=False, default=True)
+    parser.add_argument(
+        '--ssl', action=BooleanOptionalAction, default=True, help='connect via TLS (default), --no-ssl for plain IMAP'
+    )
     parser.add_argument('--ssl_ca_file', required=False, help='Issuer Certificate')
 
     args = parser.parse_args()
 
     IMAPCredentials(
-        host=args.host, port=args.port, username=args.username, password=args.password, ssl_ca_file=args.ssl_ca_file
+        host=args.host,
+        port=args.port,
+        username=args.username,
+        password=args.password if args.password is not None else getpass('Password: '),
+        ssl=args.ssl,
+        ssl_ca_file=args.ssl_ca_file,
     ).store(args.file)
