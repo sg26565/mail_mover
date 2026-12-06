@@ -104,6 +104,10 @@ dem neuen Pfad und einer anderen Minute.
   (dazu `latest`) und taggt den Commit mit `v1.0.<Laufnummer>`. Das Paket ist öffentlich.
 - Die CronJobs nutzen eine feste Version. Renovate öffnet für jede neue Version einen PR, der
   `cronjob.yaml` hochsetzt. Eine Codeänderung wirkt also erst, wenn dieser PR gemergt ist.
+- Der Workflow baut nur, wenn sich Dockerfile, Python-Code, `pyproject.toml`, `uv.lock` oder der Workflow
+  ändern (`paths`). Sonst würde der Renovate-PR für `cronjob.yaml` ein neues Image bauen, das wieder einen
+  Renovate-PR auslöst, ohne Ende.
+- Für einen größeren Versionssprung `VERSION_PREFIX` im Workflow erhöhen, etwa auf `1.1` oder `2.0`.
 
 ### Testen im Cluster
 
